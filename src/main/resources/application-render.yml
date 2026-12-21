@@ -1,0 +1,26 @@
+# Profile "render": Render free web service (512 MB, no Kafka). Activate with SPRING_PROFILES_ACTIVE=render.
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+  jpa:
+    show-sql: false
+
+server:
+  port: ${PORT:8080}
+
+app:
+  messaging:
+    mode: inprocess
+  heist:
+    base-url: http://localhost:${server.port}
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+    org.apache.kafka: OFF
+    org.springframework.kafka: OFF

@@ -26,7 +26,7 @@ public class SecurityConfig {
             // STATELESS: the server remembers nothing between requests; the token carries identity
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/auth/**", "/error").permitAll()   // register + login: open to all
+                .requestMatchers("/auth/**", "/error", "/health").permitAll()   // register + login + health probe: open to all
                 .requestMatchers("/admin/**").hasRole("ADMIN")       // admin-only (Week 4: freezing)
                 .anyRequest().authenticated())                       // everything else: token required
             // No/bad token -> 401

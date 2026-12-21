@@ -1,30 +1,25 @@
 package com.vaultwars.transfer;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vaultwars.messaging.EventBus;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Bridges the DB transaction and Kafka. Events are only sent once the outcome of the
+ * Bridges the DB transaction and the EventBus (Kafka or in-process). Events are only sent once the outcome of the
  * transaction is known: SUCCESS after commit (money really moved, so we never announce
  * a transfer that was rolled back) and BLOCKED after rollback (the rule exception
  * rolls the transaction back, yet fraud detection still needs to see the attempt).
  * Key = fromAccountId so all events of one account land in the same partition, in order.
  */
 @Component
-@Slf4j
 @RequiredArgsConstructor
 public class TransferEventPublisher {
 
     public static final String TOPIC = "transactions";
 
-    private final KafkaTemplate<String, String> kafkaTemplate;
-    private final ObjectMapper objectMapper;
+    private final EventBus eventBus;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCommit(TransferEvent event) {
@@ -41,11 +36,6 @@ public class TransferEventPublisher {
     }
 
     private void send(TransferEvent event) {
-        try {
-            String json = objectMapper.writeValueAsString(event);
-            kafkaTemplate.send(TOPIC, String.valueOf(event.fromAccountId()), json);
-        } catch (JsonProcessingException e) {
-            log.error("Could not serialize transfer event {}", event, e);
-        }
+        eventBus.publishTransfer(event);
     }
 }

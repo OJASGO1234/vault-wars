@@ -11,6 +11,8 @@ import org.springframework.kafka.config.TopicBuilder;
  * 3 partitions allow parallel consumers later; 1 replica because dev has a single broker.
  */
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+        name = "app.messaging.mode", havingValue = "kafka", matchIfMissing = true)
 public class KafkaTopicConfig {
 
     @Bean

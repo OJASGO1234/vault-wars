@@ -27,6 +27,8 @@ server:
   port: 8080
 
 app:
+  messaging:
+    mode: kafka   # kafka | inprocess (inprocess = no broker needed, see application-render.yml)
   jwt:
     secret: ${JWT_SECRET}
     expiration-minutes: 60
@@ -44,7 +46,7 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
   heist:
-    base-url: http://localhost:8080
+    base-url: http://localhost:${server.port:8080}
     victim-email: sim-1@vault.dev
     victim-password: sim-password-1
     max-actions: 25

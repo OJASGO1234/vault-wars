@@ -23,7 +23,8 @@ flowchart LR
     API["REST API<br/>Spring Security + JWT"] --> TS["TransferService<br/>@Transactional + @Version"]
     TS --> DB[("PostgreSQL")]
     TS -->|after commit / rollback| PUB["TransferEventPublisher"]
-    PUB -->|transactions| K{{"Kafka"}}
+    PUB --> BUS["EventBus<br/>(Kafka or in-process)"]
+    BUS -->|transactions| K{{"Kafka topics / in-process queues"}}
     K --> FRE["FraudRulesEngine<br/>rules, fan-out, watchlist"]
     FRE -->|"score >= 30: fraud-review"| K
     K --> AIG["AiGuardian<br/>Gemini via LangChain4j<br/>+ mule sweep"]
@@ -53,6 +54,7 @@ flowchart LR
 - **Defence in depth.** AI verdict, then **mule sweep** (other new accounts the same sender just funded), then **watchlist** (the sender's later new payees are frozen directly), then the deterministic **fan-out rule** (3+ new payees within 10 minutes). Each layer was added after a round showed a gap.
 - **Hourly freeze cap.** At most N guardian freezes per hour (configurable), so a bug or an attack can't turn the guardian into a bank-wide denial of service.
 - **Cooldown per (sender, receiver).** A burst from one account doesn't exhaust the LLM quota, but a new receiver is still reviewed.
+- **Pluggable messaging.** Business logic lives in plain handler methods (`FraudRulesEngine.handle`, `AiGuardian.handle`). An `EventBus` interface has two implementations: `KafkaEventBus` (default, real topics, thin `@KafkaListener` adapters) and `InProcessEventBus` (one single-thread executor per consumer, so ordering is kept like one partition). `app.messaging.mode=kafka|inprocess` picks one, which is how the app runs on a free host with no broker.
 - **Async by design.** The LLM sits behind a separate Kafka topic, so a slow or rate-limited model never delays the fast rules consumer or a real transfer.
 
 ## Tournament scoreboard
@@ -123,6 +125,17 @@ curl localhost:8080/admin/rounds -H "Authorization: Bearer <token>"
 
 A round takes roughly two to three minutes, including a 20-second grace period for pending guardian reviews. `requests.http` has more ready-made requests.
 
+## Deploy (Render, free)
+
+The repo includes a `Dockerfile` (multi-stage, non-root, JVM tuned for 512 MB) and a `render.yaml` Blueprint for a free Docker web service.
+
+- **No Kafka needed.** The `render` Spring profile sets `app.messaging.mode=inprocess`: events go through in-memory queues and background threads inside the app, and Kafka auto-configuration is excluded, so the app makes no broker connection at all. Local runs keep using real Kafka (the default mode).
+- **Steps:** push the repo to GitHub, then in Render choose New, Blueprint, and select the repo. Render reads `render.yaml`.
+- **Environment variables** (entered in the dashboard, never in the repo): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `GEMINI_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. `SPRING_PROFILES_ACTIVE=render` is preset, and Render supplies `PORT`.
+- **Health check:** `GET /health` returns `{"status":"UP"}` and nothing else.
+- **Free-tier behaviour:** the service sleeps after about 15 minutes without traffic, and the first request afterwards takes roughly a minute (cold start). Queued in-process events and the in-memory rule windows are lost on every restart or sleep.
+- A free Neon database works well as the Postgres side.
+
 ## API overview
 
 | Endpoint | Auth | Purpose |
@@ -132,6 +145,7 @@ A round takes roughly two to three minutes, including a 20-second grace period f
 | `POST /transfers` | customer | Move money (201; 403 / 422 / 409 on rule violations) |
 | `GET /transactions?accountId=` | customer | History of an own account |
 | `GET /customers/me` | customer | Current profile |
+| `GET /health` | none | Liveness probe (`{"status":"UP"}`) |
 | `GET /admin/alerts` | admin | Latest fraud alerts (RULES, AI_GUARDIAN, sweep, watchlist, fan-out) |
 | `POST /admin/accounts/{id}/freeze` and `/unfreeze` | admin | Manual freeze control |
 | `POST /admin/simulator/start`, `/stop`, `GET /status` | admin | Background "normal customer" traffic |

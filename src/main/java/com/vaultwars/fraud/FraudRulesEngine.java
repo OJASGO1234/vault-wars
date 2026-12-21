@@ -4,12 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vaultwars.account.Account;
 import com.vaultwars.account.AccountRepository;
 import com.vaultwars.transfer.TransferEvent;
-import com.vaultwars.transfer.TransferEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -46,7 +43,7 @@ public class FraudRulesEngine {
     private final ObjectMapper objectMapper;
     private final FraudAlertRepository alertRepository;
     private final AccountRepository accountRepository;
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    private final com.vaultwars.messaging.EventBus eventBus;
     private final com.vaultwars.arena.ArenaClock arenaClock;
     private final com.vaultwars.guardian.MuleWatchlist watchlist;
     private final com.vaultwars.account.AccountAdminService adminService;
@@ -74,7 +71,7 @@ public class FraudRulesEngine {
 
     private record TimedAmount(Instant at, BigDecimal amount) {}
 
-    @KafkaListener(topics = TransferEventPublisher.TOPIC, groupId = "fraud-guardian")
+    /** Adapter for the JSON payload (Kafka mode, tests): parse, then run the real handler. */
     public void onTransferEvent(String json) {
         TransferEvent event;
         try {
@@ -84,7 +81,11 @@ public class FraudRulesEngine {
             log.error("Unreadable transfer event, skipping: {}", json, e);
             return;
         }
+        handle(event);
+    }
 
+    /** The rule logic itself; called by the Kafka adapter or by the in-process bus on its single consumer thread. */
+    public void handle(TransferEvent event) {
         Long accountId = event.fromAccountId();
         Instant at = event.at() != null ? event.at() : Instant.now();
         int score = 0;
@@ -159,8 +160,7 @@ public class FraudRulesEngine {
         // and rate-limited, so it must never block this fast rule-scoring consumer.
         if (score >= minRuleScore || drain) { // a drain always deserves a second opinion
             try {
-                String review = objectMapper.writeValueAsString(new ReviewRequest(event, score, reasons));
-                kafkaTemplate.send(KafkaTopicNames.FRAUD_REVIEW, String.valueOf(accountId), review);
+                eventBus.publishReview(new ReviewRequest(event, score, reasons));
             } catch (Exception e) {
                 log.warn("Could not send review request for account {}: {}", accountId, e.getMessage());
             }

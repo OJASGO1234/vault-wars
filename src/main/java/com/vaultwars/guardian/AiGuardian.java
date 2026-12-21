@@ -8,7 +8,6 @@ import com.vaultwars.arena.HeistRoundRepository;
 import com.vaultwars.ai.JsonExtractor;
 import com.vaultwars.fraud.FraudAlert;
 import com.vaultwars.fraud.FraudAlertRepository;
-import com.vaultwars.fraud.KafkaTopicNames;
 import com.vaultwars.fraud.ReviewRequest;
 import com.vaultwars.transfer.TransferEvent;
 import dev.langchain4j.model.chat.ChatModel;
@@ -16,7 +15,6 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -111,13 +109,24 @@ public class AiGuardian {
         }
     }
 
-    @KafkaListener(topics = KafkaTopicNames.FRAUD_REVIEW, groupId = "ai-guardian")
+    /** Adapter for the JSON payload (Kafka mode): parse, then run the real handler. */
     public void onReviewRequest(String json) {
         try {
             if (chatModel == null || !enabled) {
                 return;
             }
-            ReviewRequest request = objectMapper.readValue(json, ReviewRequest.class);
+            handle(objectMapper.readValue(json, ReviewRequest.class));
+        } catch (Exception e) {
+            log.warn("AI Guardian review failed: {}", e.getMessage());
+        }
+    }
+
+    /** The review logic; called by the Kafka adapter or by the in-process bus on its single consumer thread. */
+    public void handle(ReviewRequest request) {
+        try {
+            if (chatModel == null || !enabled) {
+                return;
+            }
             Long accountId = request.event().fromAccountId();
             Instant now = Instant.now();
 

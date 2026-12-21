@@ -1,0 +1,11 @@
+target/
+.git/
+.vscode/
+.idea/
+.env
+.env.*
+*.log
+docs/
+x/
+requests.http
+README.md
