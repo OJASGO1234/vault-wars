@@ -1,0 +1,30 @@
+# Test profile: in-memory H2, no Kafka, no Gemini, no simulator. Never touches the real database.
+spring:
+  datasource:
+    url: jdbc:h2:mem:vaultwars-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+app:
+  jwt:
+    secret: test-secret-test-secret-test-secret-0123456789
+    expiration-minutes: 60
+  ai:
+    gemini-api-key: ""
+    model: test-model
+  guardian:
+    enabled: false
+    max-freezes-per-hour: 50
+    fan-out-min-new-payees: 3
+  admin:
+    email: ""
+    password: ""
+  simulator:
+    enabled: false

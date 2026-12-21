@@ -1,0 +1,25 @@
+# Build output
+target/
+
+# Secrets and local config (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+application-local.yml
+application-local.properties
+
+# IDE: ignore everything in .vscode except the placeholder template
+.vscode/*
+!.vscode/launch.example.json
+.idea/
+*.iml
+
+# Logs and OS files
+*.log
+logs/
+.DS_Store
+Thumbs.db

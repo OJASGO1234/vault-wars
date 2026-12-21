@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: vault-wars
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      properties:
+        max.block.ms: 3000
+    consumer:
+      auto-offset-reset: earliest
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+server:
+  port: 8080
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-minutes: 60
+  ai:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    model: gemini-3.5-flash-lite   # change to any free Flash model listed in AI Studio
+  guardian:
+    enabled: true
+    min-rule-score: 30
+    min-seconds-between-reviews: 6
+    same-account-cooldown-seconds: 120
+    max-freezes-per-hour: 20
+    fan-out-min-new-payees: 3
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+  heist:
+    base-url: http://localhost:8080
+    victim-email: sim-1@vault.dev
+    victim-password: sim-password-1
+    max-actions: 25
+    min-ms-between-actions: 5000     # free-tier Gemini RPM is shared with the Guardian
+  simulator:
+    enabled: false
+    interval-ms: 3000
+
+logging:
+  level:
+    org.apache.kafka: WARN
+    org.springframework.kafka: INFO

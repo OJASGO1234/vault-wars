@@ -1,0 +1,103 @@
+﻿### 1. Create customer -> 201
+POST http://localhost:8080/customers
+Content-Type: application/json
+
+{"name":"Ojas","email":"ojas@vault.dev","password":"supersecret"}
+
+### 2. Same email again -> 409
+POST http://localhost:8080/customers
+Content-Type: application/json
+
+{"name":"Ojas","email":"ojas@vault.dev","password":"supersecret"}
+
+### 3. Bad email -> 400
+POST http://localhost:8080/customers
+Content-Type: application/json
+
+{"name":"X","email":"not-an-email","password":"supersecret"}
+
+### 4. Open account -> 201
+POST http://localhost:8080/accounts
+Content-Type: application/json
+
+{"customerId":1,"openingBalance":5000.00}
+
+### 5. Negative balance -> 400
+POST http://localhost:8080/accounts
+Content-Type: application/json
+
+{"customerId":1,"openingBalance":-100}
+
+### 6. Unknown customer -> 404
+POST http://localhost:8080/accounts
+Content-Type: application/json
+
+{"customerId":999,"openingBalance":100}
+
+### 7. Get account -> 200
+GET http://localhost:8080/accounts/1
+
+### 8. Customer's accounts -> 200
+GET http://localhost:8080/accounts?customerId=1
+### 10. Open a 2nd account for Ojas (the receiver) -> 201
+POST http://localhost:8080/accounts
+Content-Type: application/json
+
+{"customerId":1,"openingBalance":1000.00}
+
+### 11. Valid transfer 1 -> 2 -> 201
+POST http://localhost:8080/transfers
+Content-Type: application/json
+
+{"fromAccountId":1,"toAccountId":2,"amount":500.00}
+
+### 12. Same account -> 422
+POST http://localhost:8080/transfers
+Content-Type: application/json
+
+{"fromAccountId":1,"toAccountId":1,"amount":100}
+
+### 13. Over the limit -> 422
+POST http://localhost:8080/transfers
+Content-Type: application/json
+
+{"fromAccountId":1,"toAccountId":2,"amount":60000}
+
+### 14. More than the balance -> 422
+POST http://localhost:8080/transfers
+Content-Type: application/json
+
+{"fromAccountId":2,"toAccountId":1,"amount":9000}
+
+### 15. Three decimal places -> 400
+POST http://localhost:8080/transfers
+Content-Type: application/json
+
+{"fromAccountId":1,"toAccountId":2,"amount":10.999}
+
+### 16. History of account 1 -> 200
+GET http://localhost:8080/transactions?accountId=1
+### ===== THE FIGHT =====
+
+### A. Log in as admin (saves the token automatically)
+# @name admin
+POST http://localhost:8080/auth/login
+Content-Type: application/json
+
+{"email":"anvay@vault.dev","password":"{{$dotenv ADMIN_PASSWORD}}"}
+
+### B. START THE HEIST -> 202
+POST http://localhost:8080/admin/heist/start
+Authorization: Bearer {{admin.response.body.token}}
+
+### C. Round report (RUNNING while it's going, full report at the end)
+GET http://localhost:8080/admin/heist/report
+Authorization: Bearer {{admin.response.body.token}}
+
+### D. Fraud alerts (rules + AI Guardian verdicts)
+GET http://localhost:8080/admin/alerts
+Authorization: Bearer {{admin.response.body.token}}
+
+### E. Simulator status
+GET http://localhost:8080/admin/simulator/status
+Authorization: Bearer {{admin.response.body.token}}

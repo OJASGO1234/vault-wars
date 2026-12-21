@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Vault Wars",
+      "request": "launch",
+      "mainClass": "com.vaultwars.VaultWarsApplication",
+      "env": {
+        "DB_URL": "jdbc:postgresql://<host>/<database>?sslmode=require",
+        "DB_USER": "<db-user>",
+        "DB_PASSWORD": "<db-password>",
+        "JWT_SECRET": "<random-string-of-32+-characters>",
+        "GEMINI_API_KEY": "<your-gemini-api-key>",
+        "ADMIN_EMAIL": "<admin@example.com>",
+        "ADMIN_PASSWORD": "<choose-a-strong-password>"
+      }
+    }
+  ]
+}
