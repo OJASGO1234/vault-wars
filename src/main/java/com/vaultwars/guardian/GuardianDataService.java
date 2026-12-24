@@ -68,6 +68,57 @@ public class GuardianDataService {
         return result;
     }
 
+    /** Java-computed facts about what sender S sent to receiver R inside the window. */
+    public record PairFacts(BigDecimal total, BigDecimal base, int transfers, int newPayees) {
+        /** share of the sender's funds in percent (0 when the base is not positive). */
+        public BigDecimal sharePercent() {
+            return base.signum() > 0 ? total.multiply(HUNDRED).divide(base, 1, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        }
+
+        /** Exact policy test: total / base >= 30%. */
+        public boolean shareAtLeast30() {
+            return base.signum() > 0 && total.multiply(HUNDRED).compareTo(base.multiply(BigDecimal.valueOf(30))) >= 0;
+        }
+    }
+
+    /** True if the account exists, is younger than 24h and is not owned by an admin. */
+    @Transactional(readOnly = true)
+    public boolean isNewNonAdmin(Long accountId) {
+        Account a = accountRepository.findById(accountId).orElse(null);
+        return a != null && a.getCreatedAt().isAfter(Instant.now().minus(Duration.ofHours(24)))
+                && a.getOwner().getRole() != com.vaultwars.customer.Role.ADMIN;
+    }
+
+    /**
+     * What S sent to R in the window (arena-clock aware), S's funds base (current balance + ALL its outflow in
+     * the window) and how many distinct new non-admin accounts S paid in the window (fan-out condition).
+     */
+    @Transactional(readOnly = true)
+    public PairFacts pairFacts(Long senderId, Long receiverId, Duration window) {
+        Instant now = Instant.now();
+        Instant start = arenaClock.windowStart(now, window);
+        Instant newerThan = now.minus(Duration.ofHours(24));
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal outflow = BigDecimal.ZERO;
+        int transfers = 0;
+        for (Transfer t : transferRepository.findByFromAccountIdAndCreatedAtAfter(senderId, start)) {
+            outflow = outflow.add(t.getAmount());
+            if (t.getToAccount().getId().equals(receiverId)) {
+                total = total.add(t.getAmount());
+                transfers++;
+            }
+        }
+        BigDecimal balance = accountRepository.findById(senderId).map(Account::getBalance).orElse(BigDecimal.ZERO);
+        int newPayees = 0;
+        for (Long id : transferRepository.findDistinctReceiverIdsSince(senderId, start)) {
+            Account a = id.equals(senderId) ? null : accountRepository.findById(id).orElse(null);
+            if (a != null && a.getCreatedAt().isAfter(newerThan) && a.getOwner().getRole() != com.vaultwars.customer.Role.ADMIN) {
+                newPayees++;
+            }
+        }
+        return new PairFacts(total, balance.add(outflow), transfers, newPayees);
+    }
+
     /** Full fact sheet for the event: sender block, receiver block and the sender->receiver relationship. */
     @Transactional(readOnly = true)
     public String caseEvidence(TransferEvent e) {

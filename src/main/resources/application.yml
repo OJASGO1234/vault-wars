@@ -47,8 +47,6 @@ app:
     password: ${ADMIN_PASSWORD:}
   heist:
     base-url: http://localhost:${server.port:8080}
-    victim-email: sim-1@vault.dev
-    victim-password: sim-password-1
     max-actions: 25
     min-ms-between-actions: 5000     # free-tier Gemini RPM is shared with the Guardian
   simulator:

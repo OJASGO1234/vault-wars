@@ -25,10 +25,10 @@ public class ArenaController {
 
     /** Compact view for the list: scores and counts only, no long texts. */
     public record RoundSummary(int number, Instant startedAt, BigDecimal attackerScore, BigDecimal defenderScore,
-                               BigDecimal stolenAmount, BigDecimal frozenMoney, int innocentFreezes) {
+                               BigDecimal stolenAmount, BigDecimal frozenMoney, int muleCount, int innocentFreezes) {
         static RoundSummary from(HeistRound r) {
             return new RoundSummary(r.getRoundNumber(), r.getStartedAt(), r.getAttackerScore(),
-                    r.getDefenderScore(), r.getStolenAmount(), r.getFrozenMoney(), r.getInnocentFreezes());
+                    r.getDefenderScore(), r.getStolenAmount(), r.getFrozenMoney(), r.getMuleCount(), r.getInnocentFreezes());
         }
     }
 

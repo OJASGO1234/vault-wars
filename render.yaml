@@ -4,6 +4,7 @@ services:
     name: vault-wars
     runtime: docker
     plan: free
+    region: singapore
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     envVars:

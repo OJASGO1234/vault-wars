@@ -2,6 +2,7 @@ package com.vaultwars.heist;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vaultwars.security.ArenaKey;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
@@ -32,6 +33,7 @@ import java.util.UUID;
 public class HeistTools {
 
     private final ObjectMapper objectMapper;
+    private final ArenaKey arenaKey;
     private final RestClient http;
     private final int maxActions;
     private final long minMsBetweenActions;
@@ -45,11 +47,12 @@ public class HeistTools {
     private int transfersSucceeded;
     private int transfersBlocked;
 
-    public HeistTools(ObjectMapper objectMapper,
+    public HeistTools(ObjectMapper objectMapper, ArenaKey arenaKey,
                       @Value("${app.heist.base-url}") String baseUrl,
                       @Value("${app.heist.max-actions:25}") int maxActions,
                       @Value("${app.heist.min-ms-between-actions:5000}") long minMsBetweenActions) {
         this.objectMapper = objectMapper;
+        this.arenaKey = arenaKey;
         this.http = RestClient.builder().baseUrl(baseUrl).build();
         this.maxActions = maxActions;
         this.minMsBetweenActions = minMsBetweenActions;
@@ -168,7 +171,8 @@ public class HeistTools {
     }
 
     private JsonNode post(String path, String token, Object body) throws Exception {
-        RestClient.RequestBodySpec spec = http.post().uri(path).contentType(MediaType.APPLICATION_JSON);
+        RestClient.RequestBodySpec spec = http.post().uri(path).contentType(MediaType.APPLICATION_JSON)
+                .header(ArenaKey.HEADER, arenaKey.value()); // lets the arena register @shadow.test mules and skip the public rate limit
         if (token != null) {
             spec = spec.header("Authorization", "Bearer " + token);
         }

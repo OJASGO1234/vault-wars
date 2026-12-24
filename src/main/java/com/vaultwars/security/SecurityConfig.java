@@ -26,7 +26,10 @@ public class SecurityConfig {
             // STATELESS: the server remembers nothing between requests; the token carries identity
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/auth/**", "/error", "/health").permitAll()   // register + login + health probe: open to all
+                .requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/", "/index.html", "/app.js", "/styles.css", "/favicon.ico").permitAll() // dashboard (static)
+                .requestMatchers("/auth/**", "/error", "/health").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/public/**").permitAll() // read-only spectator API   // register + login + health probe: open to all
                 .requestMatchers("/admin/**").hasRole("ADMIN")       // admin-only (Week 4: freezing)
                 .anyRequest().authenticated())                       // everything else: token required
             // No/bad token -> 401

@@ -16,7 +16,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AccountService {
 
-    private static final BigDecimal MAX_OPENING_BALANCE = new BigDecimal("1000000.00");
+    private static final BigDecimal MAX_OPENING_BALANCE = new BigDecimal("100000.00");
 
     private final AccountRepository accountRepository;
     private final CustomerRepository customerRepository;

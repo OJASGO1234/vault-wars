@@ -28,3 +28,7 @@ app:
     password: ""
   simulator:
     enabled: false
+  ratelimit:
+    # High in the shared test context (every test registers via /auth from one "IP"); RateLimitTest lowers it.
+    public-per-minute: 100000
+    auth-per-minute: 100000

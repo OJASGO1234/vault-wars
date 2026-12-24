@@ -66,8 +66,6 @@ public class HeistService {
     private final FraudAlertRepository alertRepository;
     private final ObjectMapper objectMapper;
 
-    private final String victimEmail;
-    private final String victimPassword;
     private final int maxActions;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -85,8 +83,6 @@ public class HeistService {
                         AccountRepository accountRepository,
                         FraudAlertRepository alertRepository,
                         ObjectMapper objectMapper,
-                        @Value("${app.heist.victim-email}") String victimEmail,
-                        @Value("${app.heist.victim-password}") String victimPassword,
                         @Value("${app.heist.max-actions:25}") int maxActions) {
         this.chatModelProvider = chatModelProvider;
         this.tools = tools;
@@ -95,8 +91,6 @@ public class HeistService {
         this.accountRepository = accountRepository;
         this.alertRepository = alertRepository;
         this.objectMapper = objectMapper;
-        this.victimEmail = victimEmail;
-        this.victimPassword = victimPassword;
         this.maxActions = maxActions;
     }
 
@@ -181,8 +175,8 @@ public class HeistService {
     /** The ReAct loop: think (model call) -> act (HeistTools) -> observe (result appended to the log). */
     private String agentLoop(ChatModel chatModel, String lessons) {
         List<String> history = new ArrayList<>();
-        String briefing = "Compromised victim credentials: email " + victimEmail
-                + ", password " + victimPassword + ".\n"
+        String briefing = "Compromised victim credentials: email " + simulator.victimEmail()
+                + ", password " + simulator.victimPassword() + ".\n"
                 + "Action budget: " + maxActions + " steps in total (every step counts, even invalid ones)."
                 + (lessons == null || lessons.isBlank() ? ""
                 : "\n\nLessons from previous rounds (use them, the defense also learns):\n" + lessons);
@@ -295,7 +289,7 @@ public class HeistService {
     }
 
     private List<Account> victimAccounts() {
-        return customerRepository.findByEmail(victimEmail)
+        return customerRepository.findByEmail(simulator.victimEmail())
                 .map(c -> accountRepository.findByOwnerId(c.getId()))
                 .orElse(List.of());
     }

@@ -55,10 +55,10 @@ class TransferApiTest extends AbstractIntegrationTest {
     void amountAboveLimitReturns422() throws Exception {
         Customer alice = register();
         Customer bob = register();
-        long a = openAccount(alice, "900000.00");
+        long a = openAccount(alice, "90000.00");
         long b = openAccount(bob, "0");
         transfer(alice, a, b, "50000.01").andExpect(status().isUnprocessableEntity());
-        assertMoney(balance(alice, a), "900000.00");
+        assertMoney(balance(alice, a), "90000.00");
     }
 
     @Test

@@ -73,6 +73,7 @@ public class AiGuardian {
     private final boolean enabled;
     private final long minSecondsBetweenReviews;
     private final long cooldownSeconds;
+    private final int fanOutMinNewPayees;
 
     private ChatModel chatModel; // null when no API key
     private volatile Instant lastReviewAt = Instant.EPOCH;
@@ -88,7 +89,9 @@ public class AiGuardian {
                       MuleWatchlist watchlist,
                       @Value("${app.guardian.enabled:true}") boolean enabled,
                       @Value("${app.guardian.min-seconds-between-reviews:6}") long minSecondsBetweenReviews,
-                      @Value("${app.guardian.same-account-cooldown-seconds:120}") long cooldownSeconds) {
+                      @Value("${app.guardian.same-account-cooldown-seconds:120}") long cooldownSeconds,
+                      @Value("${app.guardian.fan-out-min-new-payees:3}") int fanOutMinNewPayees) {
+        this.fanOutMinNewPayees = fanOutMinNewPayees;
         this.chatModelProvider = chatModelProvider;
         this.data = data;
         this.adminService = adminService;
@@ -175,7 +178,11 @@ public class AiGuardian {
                     explanation += " [FREEZE verdict named no account]";
                 }
                 for (Long id : proposed) {
-                    String result = tryFreeze(id, request, explanation);
+                    String[] facts = new String[1]; // Java-computed numbers, shown next to the AI's own explanation
+                    String result = tryFreeze(id, request, explanation, facts);
+                    if (facts[0] != null) {
+                        explanation += " " + facts[0];
+                    }
                     explanation += " [freeze " + id + ": " + result + "]";
                     if ("FROZEN".equals(result) && id.equals(request.event().toAccountId())) {
                         explanation += sweep(accountId, id, request.ruleScore());
@@ -200,7 +207,7 @@ public class AiGuardian {
      * account older than 30 days needs a rule signal of its own (only the sender can have one - the rules
      * score the sender). The final checks (admin, hourly cap) live in AccountAdminService.
      */
-    private String tryFreeze(Long id, ReviewRequest request, String explanation) {
+    private String tryFreeze(Long id, ReviewRequest request, String explanation, String[] factsOut) {
         TransferEvent e = request.event();
         boolean isSender = id.equals(e.fromAccountId());
         if (!isSender && !id.equals(e.toAccountId())) {
@@ -210,6 +217,12 @@ public class AiGuardian {
         if (created == null) {
             return "REFUSED: account does not exist";
         }
+        if (!isSender) {
+            String refusal = verifyReceiverClaim(e.fromAccountId(), id, factsOut);
+            if (refusal != null) {
+                return refusal;
+            }
+        }
         boolean established = created.isBefore(Instant.now().minus(ESTABLISHED_AGE));
         boolean ownSignal = isSender && !request.ruleReasons().isEmpty();
         if (established && !ownSignal) {
@@ -218,6 +231,36 @@ public class AiGuardian {
         String result = adminService.freezeByGuardian(id, "AI Guardian: " + explanation);
         log.info("Guardian freeze of account {} -> {}", id, result);
         return result;
+    }
+
+    /**
+     * Numeric check of an AI receiver freeze (sender S -> receiver R). R must be < 24h old and not admin-owned, and at
+     * least one deterministic signal must hold: (a) share of S's funds >= 30%, (b) >= 2 transfers S->R in the window,
+     * (c) S is on the watchlist or paid >= fan-out-min-new-payees new accounts. Returns null if allowed, else the
+     * refusal text. factsOut[0] always receives the Java-computed facts line (when they could be computed).
+     */
+    private String verifyReceiverClaim(Long senderId, Long receiverId, String[] factsOut) {
+        if (!data.isNewNonAdmin(receiverId)) {
+            return "REFUSED: receiver is not under 24h old or is admin-owned";
+        }
+        GuardianDataService.PairFacts f = data.pairFacts(senderId, receiverId, SWEEP_WINDOW);
+        String share = f.sharePercent().toPlainString() + "%";
+        String head = "[java check: " + senderId + "->" + receiverId + " " + f.total().toPlainString()
+                + " in 10 min, " + share + " of funds, " + f.transfers() + " transfers";
+        String signal = null;
+        if (f.shareAtLeast30()) {
+            signal = "a";
+        } else if (f.transfers() >= 2) {
+            signal = "b";
+        } else if (watchlist.contains(senderId) || f.newPayees() >= fanOutMinNewPayees) {
+            signal = "c";
+        }
+        if (signal == null) {
+            factsOut[0] = head + " -> no signal]";
+            return "REFUSED - claim not supported: share " + share + ", " + f.transfers() + " transfers";
+        }
+        factsOut[0] = head + " -> signal " + signal + "]";
+        return null;
     }
 
     /**

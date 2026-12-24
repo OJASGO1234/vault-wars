@@ -125,6 +125,20 @@ curl localhost:8080/admin/rounds -H "Authorization: Bearer <token>"
 
 A round takes roughly two to three minutes, including a 20-second grace period for pending guardian reviews. `requests.http` has more ready-made requests.
 
+## Dashboard
+
+Open `http://localhost:8080/` for a single-page dashboard served by Spring Boot itself (plain HTML, CSS and vanilla JS in `src/main/resources/static`, no build step; Chart.js is loaded from a CDN). It has three views, chosen by who you are:
+
+- **Spectator (no login).** The landing page shows the scoreboard, the stolen-vs-defended chart and every round as a timeline of the attacker's actions next to the guardian's decisions (freeze, flag, sweep, watchlist and fan-out tagged in different colours), plus both sides' lessons. The data comes from the read-only `GET /public/rounds` and `GET /public/rounds/{number}`. These are scrubbed: only the arena's own `sim-N@vault.dev` and `mule-xxxxxxxx@shadow.test` identities appear, lines that mention any other email (including the admin's) are redacted, and guardian decisions about non-arena accounts, which could expose a real customer's balance, are left out.
+- **Customer ("My bank" tab).** Use *Log in / Register* (same form) to create a customer account. A customer can open an account (opening balance capped at 100,000.00; the API answers 400 above that), see balances, send a transfer to any account id, and read the transaction history. A frozen account shows "This account is on hold - contact the bank", and transfer errors (422 rules, 403 frozen, 409 retry) are shown in plain words. Customers never see admin data: the tabs are hidden in the UI and the API returns 403 for `/admin/**`.
+- **Admin.** After admin login the page adds the *Start round* button and a *Fraud alerts* tab to the scoreboard, and round details come from the full `/admin/rounds` API.
+
+The role comes from `GET /customers/me` after login. The JWT is kept in memory only, and all server text, including LLM output, is inserted with `textContent`, never as HTML. The layout is responsive for phones.
+
+**Rate limits** (in-memory, per client IP, fixed one-minute window, `429` with `Retry-After` when exceeded): `/public/**` allows 60 requests per minute and `/auth/**` allows 10 (`app.ratelimit.public-per-minute` / `app.ratelimit.auth-per-minute`). The in-process heist agent is exempt via a per-boot secret header. Behind a proxy the `render` profile sets `server.forward-headers-strategy=native` so the real client IP is used.
+
+**Arena identities.** Public registration rejects emails ending in `@vault.dev` or `@shadow.test` (400) so visitors cannot impersonate simulator or mule users; only the heist agent, holding the per-boot `X-Arena-Key`, can register mules.
+
 ## Deploy (Render, free)
 
 The repo includes a `Dockerfile` (multi-stage, non-root, JVM tuned for 512 MB) and a `render.yaml` Blueprint for a free Docker web service.
@@ -140,11 +154,12 @@ The repo includes a `Dockerfile` (multi-stage, non-root, JVM tuned for 512 MB) a
 
 | Endpoint | Auth | Purpose |
 |---|---|---|
-| `POST /auth/register`, `POST /auth/login` | none | Create a customer / get a JWT |
+| `POST /auth/register`, `POST /auth/login` | none (10/min per IP) | Create a customer / get a JWT; `@vault.dev` and `@shadow.test` emails are rejected |
 | `POST /accounts`, `GET /accounts`, `GET /accounts/{id}` | customer | Open and read own accounts |
 | `POST /transfers` | customer | Move money (201; 403 / 422 / 409 on rule violations) |
 | `GET /transactions?accountId=` | customer | History of an own account |
 | `GET /customers/me` | customer | Current profile |
+| `GET /public/rounds`, `GET /public/rounds/{n}` | none (60/min per IP) | Scrubbed read-only scoreboard and round detail |
 | `GET /health` | none | Liveness probe (`{"status":"UP"}`) |
 | `GET /admin/alerts` | admin | Latest fraud alerts (RULES, AI_GUARDIAN, sweep, watchlist, fan-out) |
 | `POST /admin/accounts/{id}/freeze` and `/unfreeze` | admin | Manual freeze control |

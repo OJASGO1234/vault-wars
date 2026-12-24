@@ -11,6 +11,8 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # Behind Render's proxy: use X-Forwarded-For so the per-IP rate limiter sees the real client.
+  forward-headers-strategy: native
 
 app:
   messaging:

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vault Wars - AI heist agent vs AI fraud guardian</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="hero">
+  <h1><span class="atk">Vault</span> <span class="def">Wars</span></h1>
+  <p class="tagline">AI heist agent vs AI fraud guardian</p>
+  <p class="intro">An AI attacker logs into a real (fictional) Spring Boot bank and tries to drain a victim account into mule accounts. A rules engine and an AI guardian watch every transfer and may freeze accounts, but only through hard Java policy checks. Play in rounds. After each round the attacker reads its own lessons and adapts; the guardian's lessons guide the engineers, who add new Java defences (sweep, watchlist, fan-out). Anyone can watch the scoreboard; sign up to try the sandbox bank yourself.</p>
+  <a class="repo" href="https://github.com/OJASGO1234/vault-wars" target="_blank" rel="noopener noreferrer">View the source on GitHub</a>
+</header>
+
+<main>
+  <!-- Session bar: login button for visitors, name + log out once signed in -->
+  <div class="userbar">
+    <span id="who" class="muted">Spectator view: no login needed.</span>
+    <button id="showLoginBtn" class="ghost">Log in / Register</button>
+    <button id="logoutBtn" class="ghost" hidden>Log out</button>
+  </div>
+
+  <section id="loginSection" class="card" hidden>
+    <h2 id="loginTitle">Log in</h2>
+    <form id="loginForm" autocomplete="on">
+      <label id="nameLabel" hidden>Name <input id="name" type="text" autocomplete="name" maxlength="80"></label>
+      <label>Email <input id="email" type="email" required autocomplete="username"></label>
+      <label>Password <input id="password" type="password" required autocomplete="current-password" minlength="8"></label>
+      <button type="submit" id="loginSubmit" class="primary">Log in</button>
+    </form>
+    <p class="muted"><button type="button" id="modeToggle" class="link">New here? Create a customer account</button></p>
+    <p id="loginError" class="error" role="alert" hidden></p>
+  </section>
+
+  <nav id="tabs" class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" data-tab="arena" class="tab sel" aria-selected="true">Scoreboard</button>
+    <button role="tab" data-tab="bank" class="tab" id="tabBank" hidden>My bank</button>
+    <button role="tab" data-tab="alerts" class="tab" id="tabAlerts" hidden>Fraud alerts</button>
+  </nav>
+
+  <!-- ========== Scoreboard: public, same for everyone; admin also gets Start round ========== -->
+  <div id="paneArena" class="pane">
+    <div id="adminBar" class="toolbar" hidden>
+      <button id="startBtn" class="primary">Start round</button>
+      <span id="status" class="status" aria-live="polite"></span>
+    </div>
+
+    <section class="card">
+      <h2>Scoreboard</h2>
+      <div class="chartwrap"><canvas id="chart" aria-label="Stolen vs defended per round"></canvas></div>
+      <div class="tablewrap">
+        <table id="rounds">
+          <thead><tr>
+            <th>Round</th><th>Started</th><th>Stolen</th><th>Frozen money</th><th>Mules</th>
+            <th>Innocent freezes</th><th>Attacker score</th><th>Defender score</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="roundsEmpty" class="muted" hidden>No rounds yet.</p>
+      <p id="roundsError" class="error" hidden></p>
+    </section>
+
+    <section id="detail" class="card" hidden>
+      <h2 id="detailTitle">Round</h2>
+      <div class="cols">
+        <div>
+          <h3 class="atk">Attacker timeline</h3>
+          <ol id="timeline" class="timeline"></ol>
+        </div>
+        <div>
+          <h3 class="def">Guardian decisions</h3>
+          <ul id="decisions" class="decisions"></ul>
+        </div>
+      </div>
+      <h3>Attacker's summary</h3>
+      <p id="agentSummary" class="quote"></p>
+      <div class="cols">
+        <div><h3 class="atk">Attacker lessons</h3><ul id="attackerLessons" class="lessons"></ul></div>
+        <div><h3 class="def">Guardian lessons</h3><ul id="guardianLessons" class="lessons"></ul></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ========== My bank: customers only ========== -->
+  <div id="paneBank" class="pane" hidden>
+    <section class="card">
+      <h2>My accounts</h2>
+      <div id="accounts" class="accounts"></div>
+      <p id="accountsEmpty" class="muted" hidden>You have no accounts yet. Open one below.</p>
+      <form id="openForm" class="inline">
+        <label>Opening balance (max 100,000.00)
+          <input id="openAmount" type="number" min="0" max="100000" step="0.01" value="1000" required inputmode="decimal"></label>
+        <button type="submit">Open account</button>
+      </form>
+      <p id="openMsg" class="msg" role="status" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Send money</h2>
+      <form id="sendForm" class="inline">
+        <label>From <select id="sendFrom" required></select></label>
+        <label>To account id <input id="sendTo" type="number" min="1" step="1" required inputmode="numeric"></label>
+        <label>Amount <input id="sendAmount" type="number" min="0.01" step="0.01" required inputmode="decimal"></label>
+        <button type="submit" class="primary">Send</button>
+      </form>
+      <p id="sendMsg" class="msg" role="status" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Transaction history</h2>
+      <label class="inlinelabel">Account <select id="histAccount"></select></label>
+      <div class="tablewrap">
+        <table id="history">
+          <thead><tr><th>Time</th><th>Type</th><th>Other account</th><th>Amount</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="historyEmpty" class="muted" hidden>No transactions yet.</p>
+    </section>
+  </div>
+
+  <!-- ========== Fraud alerts: admin only ========== -->
+  <div id="paneAlerts" class="pane" hidden>
+    <section class="card">
+      <h2>Recent fraud alerts</h2>
+      <div class="tablewrap">
+        <table id="alerts">
+          <thead><tr><th>Time</th><th>Source</th><th>Account</th><th>Score</th><th>Verdict</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>Fictional sandbox bank. No real money, no trackers, no external fonts. Never reuse a real password here.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -8,6 +8,8 @@ import com.vaultwars.customer.CustomerRepository;
 import com.vaultwars.security.CurrentUser;
 import com.vaultwars.transfer.TransferService;
 import jakarta.annotation.PostConstruct;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,7 +22,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -57,9 +63,57 @@ public class CustomerSimulator {
     // Simulator account ids, seeded lazily once and then cached.
     private volatile List<Long> accountIds = List.of();
 
+    // Random per-boot passwords for the sim users, kept ONLY in memory (the DB holds just the BCrypt hash).
+    // Nothing in the repo or config knows them, so nobody can log in as a sim user from the public source.
+    private final Map<String, String> passwords = new ConcurrentHashMap<>();
+    // Sim users whose stored hash already matches this boot's password.
+    private final Set<String> synced = ConcurrentHashMap.newKeySet();
+
     @PostConstruct
     void init() {
         running.set(enabledOnStartup);
+        for (int i = 1; i <= CUSTOMER_COUNT; i++) {
+            passwords.put("sim-" + i + "@vault.dev", UUID.randomUUID() + "" + UUID.randomUUID());
+        }
+    }
+
+    /** Once the app is up, replace the stored hash of every EXISTING sim user (old passwords die at startup). */
+    @EventListener(ApplicationReadyEvent.class)
+    void rotateExistingPasswords() {
+        try {
+            passwords.keySet().forEach(email -> customerRepository.findByEmail(email).ifPresent(this::syncPassword));
+        } catch (Exception e) {
+            log.warn("Could not rotate sim passwords at startup, will retry when the arena is seeded: {}", e.getMessage());
+        }
+    }
+
+    /** Test hook: pretend the app just restarted (stored hashes must be rotated again). */
+    void forgetSyncStateForTest() {
+        synced.clear();
+    }
+
+    private synchronized void syncPassword(Customer c) {
+        if (synced.contains(c.getEmail())) return;
+        c.setPasswordHash(passwordEncoder.encode(passwords.get(c.getEmail())));
+        customerRepository.save(c);
+        synced.add(c.getEmail());
+    }
+
+    /** The victim the heist agent is told about: in-process only, never from config. */
+    public String victimEmail() {
+        return VICTIM_EMAIL;
+    }
+
+    public String victimPassword() {
+        return passwords.get(VICTIM_EMAIL);
+    }
+
+    /** Masks this boot's sim passwords in text that may be shown publicly (e.g. an LLM echoing them). */
+    public String redactSecrets(String text) {
+        if (text == null) return null;
+        String out = text;
+        for (String pw : passwords.values()) out = out.replace(pw, "[redacted]");
+        return out;
     }
 
     /** Creates the sim customers/accounts if missing and returns all their account ids. */
@@ -71,12 +125,13 @@ public class CustomerSimulator {
         for (int i = 1; i <= CUSTOMER_COUNT; i++) {
             String email = "sim-" + i + "@vault.dev";
             if (!customerRepository.existsByEmail(email)) {
-                Customer c = new Customer("Sim Customer " + i, email,
-                        passwordEncoder.encode("sim-password-" + i));
+                Customer c = new Customer("Sim Customer " + i, email, passwordEncoder.encode(passwords.get(email)));
                 c.setCreatedAt(established); // createdAt is insert-only, so it must be set before the first save
                 customerRepository.save(c);
+                synced.add(email);
             }
             Customer customer = customerRepository.findByEmail(email).orElseThrow();
+            syncPassword(customer); // no-op unless this existing user still has a previous boot's hash
             List<Account> accounts = accountRepository.findByOwnerId(customer.getId());
             if (accounts.isEmpty()) {
                 Account account = new Account(customer, randomBalance());
